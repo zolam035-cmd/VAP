@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909"><meta name="description" content="VAP - Watch, Create, Connect, Earn">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css">
+<title>VAP – Watch. Create. Connect.</title>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">V</span> VAP</a><div class="top-actions"><button id="searchOpen" class="icon-btn" aria-label="Search">⌕</button><button id="authOpen" class="gold-btn small">Sign in</button><button id="profileTop" class="avatar hidden">V</button></div></header>
+<main>
+<section id="feedPage" class="page active">
+  <div class="feed-tabs"><button class="tab active" data-feed="latest">For You</button><button class="tab" data-feed="following">Following</button></div>
+  <div id="feed" class="feed"><div class="empty"><div class="spinner"></div><p>Loading VAP videos…</p></div></div>
+</section>
+<section id="searchPage" class="page"><div class="section-head"><h2>Discover</h2></div><input id="searchInput" class="field" placeholder="Search creators, captions or hashtags"><div id="searchResults" class="result-list"></div></section>
+<section id="uploadPage" class="page"><div class="section-head"><h2>Create video</h2><p>Share a moment with the VAP community.</p></div><div class="panel"><label class="upload-box" for="videoFile"><span class="upload-icon">＋</span><strong>Select a video</strong><small>MP4, MOV or WebM · Up to 500 MB</small></label><input id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm" hidden><div id="fileName" class="muted"></div><input id="videoTitle" class="field" maxlength="120" placeholder="Write a caption…"><input id="videoTags" class="field" maxlength="180" placeholder="Hashtags (e.g. music, comedy)"><button id="uploadBtn" class="gold-btn full">Upload video</button><div id="uploadStatus" class="muted" role="status"></div><p class="tiny muted">Uploads go directly from your device to Mux. Keep this page open until upload completes.</p></div></section>
+<section id="inboxPage" class="page"><div class="section-head"><h2>Inbox</h2></div><div class="empty"><div class="empty-icon">✉</div><h3>Messaging is coming next</h3><p>V1 includes the foundation for social connections. Real-time private messaging will be added after the core feed is tested.</p></div></section>
+<section id="profilePage" class="page"><div id="profileContent"></div></section>
+<section id="adminPage" class="page"><div class="section-head"><h2>Admin</h2><p>Review reported content and manage the community.</p></div><div id="adminContent" class="panel">Admin access required.</div></section>
+</main>
+<nav class="bottom-nav"><button class="nav-item active" data-page="feedPage"><span>⌂</span><small>Home</small></button><button class="nav-item" data-page="searchPage"><span>⌕</span><small>Discover</small></button><button class="nav-create" data-page="uploadPage">＋</button><button class="nav-item" data-page="inboxPage"><span>♡</span><small>Inbox</small></button><button class="nav-item" data-page="profilePage"><span>◉</span><small>Profile</small></button></nav>
+<div id="authModal" class="modal"><div class="modal-card"><button class="close" data-close="authModal">×</button><div class="brand modal-brand"><span class="brand-mark">V</span> VAP</div><h2 id="authTitle">Welcome back</h2><p class="muted">Join the VAP community.</p><form id="authForm"><input id="authName" class="field hidden" placeholder="Your name" maxlength="40"><input id="authEmail" class="field" type="email" placeholder="Email address" required><input id="authPassword" class="field" type="password" placeholder="Password (at least 8 characters)" minlength="8" required><button id="authSubmit" class="gold-btn full">Sign in</button></form><p class="switch-auth"><span id="authSwitchText">New to VAP?</span> <button id="authSwitch">Create account</button></p><p id="authMessage" class="muted"></p></div></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script><script src="/config.js"></script><script src="/app.js"></script>
+</body></html>
