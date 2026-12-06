@@ -1,7 +1,7 @@
 
 /************************************************************
  * VAP SOCIAL PLATFORM
- * COMPLETE FRONTEND APP.JS V4
+ * COMPLETE APP.JS V5 - TIKTOK STYLE
  * Supabase + Cloudflare Worker V4 + Mux
  ************************************************************/
 
@@ -26,12 +26,19 @@ const MUX_UPLOAD_ENDPOINT =
   cfg.MUX_UPLOAD_ENDPOINT || API_BASE + "/api/mux-upload";
 
 const ADMIN_EMAIL = "zolam035@gmail.com";
-const TELEBIRR_NUMBER = "0907147307";
+
+const COIN_PACKAGES = [
+  { id:"coins_50", price:50, coins:500 },
+  { id:"coins_100", price:100, coins:1100 },
+  { id:"coins_250", price:250, coins:3000 },
+  { id:"coins_500", price:500, coins:6500 },
+  { id:"coins_1000", price:1000, coins:14000 }
+];
 
 const sbLib = window.supabase;
 
 if (!sbLib || !SUPABASE_URL || !SUPABASE_KEY) {
-  console.error("VAP: Supabase configuration missing.");
+  console.error("VAP configuration missing.");
   alert("Supabase configuration አልተገኘም። config.js ፈትሽ።");
   return;
 }
@@ -49,31 +56,22 @@ let selectedPackage = null;
 let currentFeed = [];
 let authMode = "login";
 let isAdmin = false;
+let feedMode = "latest";
 
 /* ================= HELPERS ================= */
 
 const escapeHTML = value =>
   String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
   })[c]);
 
 function text(id, value) {
   const el = $(id);
   if (el) el.textContent = value ?? "";
-}
-
-function show(id) {
-  const el = $(id);
-  if (el) el.hidden = false;
-}
-
-function hide(id) {
-  const el = $(id);
-  if (el) el.hidden = true;
 }
 
 function status(id, message, error = false) {
@@ -100,6 +98,7 @@ function notify(message) {
 function setBusy(id, busy, busyText = "Please wait...") {
   const el = $(id);
   if (!el) return;
+
   if (busy) {
     el.dataset.oldText = el.textContent;
     el.disabled = true;
@@ -121,13 +120,11 @@ async function api(path, options = {}) {
   const token = await getToken();
 
   const headers = {
-    "Content-Type": "application/json",
+    "Content-Type":"application/json",
     ...(options.headers || {})
   };
 
-  if (token) {
-    headers.Authorization = "Bearer " + token;
-  }
+  if (token) headers.Authorization = "Bearer " + token;
 
   const response = await fetch(API_BASE + path, {
     ...options,
@@ -151,49 +148,69 @@ async function api(path, options = {}) {
 
 /* ================= NAVIGATION ================= */
 
+const PAGE_IDS = [
+  "feedPage",
+  "searchPage",
+  "uploadPage",
+  "livePage",
+  "walletPage",
+  "inboxPage",
+  "profilePage",
+  "adminPage"
+];
+
 function page(name) {
-  document.querySelectorAll("[data-page]").forEach(el => {
-    const target = el.dataset.page;
-    el.classList.toggle("active", target === name);
+  if (!PAGE_IDS.includes(name)) return;
+
+  PAGE_IDS.forEach(id => {
+    const el = $(id);
+    if (!el) return;
+
+    const active = id === name;
+    el.hidden = !active;
+    el.classList.toggle("active", active);
   });
 
-  document.querySelectorAll(
-    ".page, .app-page, [id$='Page']"
-  ).forEach(el => {
-    if (el.id) {
-      el.hidden = el.id !== name &&
-        el.id !== name.replace("Page", "") + "Page";
-    }
-  });
+  document.querySelectorAll(".bottom-nav [data-page]")
+    .forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.page === name);
+    });
 
-  const target = $(name);
-  if (target) target.hidden = false;
+  window.scrollTo({ top:0, behavior:"smooth" });
 
-  if (name === "feedPage" || name === "feed") loadFeed();
-  if (name === "profilePage" || name === "profile") loadProfile();
+  if (name === "feedPage") loadFeed();
+  if (name === "profilePage") loadProfile();
   if (name === "walletPage") loadWallet();
   if (name === "adminPage") loadAdminPayments();
-  if (name === "livePage") loadGiftCatalog();
+  if (name === "livePage") {
+    loadGiftCatalog();
+    loadLiveFeed();
+  }
 }
 
 window.page = page;
 
-document.querySelectorAll("[data-page]").forEach(el => {
-  el.addEventListener("click", () => {
-    page(el.dataset.page);
-  });
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-page]");
+  if (!btn) return;
+
+  e.preventDefault();
+  page(btn.dataset.page);
 });
 
 /* ================= AUTH ================= */
 
 function openAuth(mode = "login") {
   authMode = mode;
+
   const modal = $("authModal");
   if (modal) modal.hidden = false;
 
   text("authTitle", mode === "signup" ? "Create Account" : "Welcome Back");
   text("authSubmit", mode === "signup" ? "Create Account" : "Login");
-  text("authSwitchText",
+
+  text(
+    "authSwitchText",
     mode === "signup"
       ? "Already have an account? Login"
       : "New to VAP? Create account"
@@ -204,13 +221,21 @@ function openAuth(mode = "login") {
 }
 
 function closeAuth() {
-  hide("authModal");
+  const modal = $("authModal");
+  if (modal) modal.hidden = true;
 }
 
-$("authOpen")?.addEventListener("click", () => openAuth("login"));
+$("authOpen")?.addEventListener("click", () => {
+  if (currentUser) signOut();
+  else openAuth("login");
+});
+
 $("authSwitch")?.addEventListener("click", () => {
   openAuth(authMode === "login" ? "signup" : "login");
 });
+
+document.querySelectorAll("[data-close='authModal']")
+  .forEach(btn => btn.addEventListener("click", closeAuth));
 
 $("authForm")?.addEventListener("submit", async e => {
   e.preventDefault();
@@ -220,8 +245,7 @@ $("authForm")?.addEventListener("submit", async e => {
   const name = $("authName")?.value.trim();
 
   if (!email || !password) {
-    status("authMessage", "Email and password are required.", true);
-    return;
+    return status("authMessage", "Email and password are required.", true);
   }
 
   setBusy("authSubmit", true, "Please wait...");
@@ -235,15 +259,15 @@ $("authForm")?.addEventListener("submit", async e => {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: {
-          data: { display_name: name || "VAP User" }
-        }
+        options:{ data:{ display_name:name || "VAP User" } }
       });
 
       if (error) throw error;
 
       if (data.user && data.session) {
         await createProfile(data.user, name);
+        await initializeUser(data.user);
+        closeAuth();
       }
 
       status(
@@ -254,11 +278,10 @@ $("authForm")?.addEventListener("submit", async e => {
       );
 
     } else {
-      const { data, error } =
-        await supabase.auth.signInWithPassword({
-          email,
-          password
-        });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
 
       if (error) throw error;
 
@@ -278,9 +301,9 @@ async function createProfile(user, name) {
   const { error } = await supabase
     .from("profiles")
     .upsert({
-      id: user.id,
-      display_name: name || user.user_metadata?.display_name || "VAP User"
-    }, { onConflict: "id" });
+      id:user.id,
+      display_name:name || user.user_metadata?.display_name || "VAP User"
+    }, { onConflict:"id" });
 
   if (error) console.error("Profile creation:", error);
 }
@@ -289,10 +312,7 @@ async function initializeUser(user) {
   currentUser = user;
   isAdmin = user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
-  await createProfile(
-    user,
-    user.user_metadata?.display_name
-  );
+  await createProfile(user, user.user_metadata?.display_name);
 
   const { data } = await supabase
     .from("profiles")
@@ -311,45 +331,36 @@ function updateAuthUI() {
   const loggedIn = !!currentUser;
 
   const authButton = $("authOpen");
+
   if (authButton) {
-    authButton.textContent = loggedIn ? "Logout" : "Login";
-    authButton.onclick = loggedIn ? signOut : () => openAuth("login");
+    authButton.textContent = loggedIn ? "Logout" : "Sign in";
   }
 
   const profileTop = $("profileTop");
+
   if (profileTop) {
     profileTop.textContent =
-      currentProfile?.display_name || "Profile";
-  }
-
-  if (isAdmin) {
-    const adminButton = document.createElement("button");
-    adminButton.textContent = "Admin";
-    adminButton.dataset.page = "adminPage";
-    adminButton.onclick = () => page("adminPage");
-
-    const profileContent = $("profileContent");
-    if (profileContent && !$("vapAdminButton")) {
-      adminButton.id = "vapAdminButton";
-      profileContent.prepend(adminButton);
-    }
+      currentProfile?.display_name || "V";
+    profileTop.classList.toggle("hidden", !loggedIn);
   }
 }
 
 async function signOut() {
   const { error } = await supabase.auth.signOut();
+
   if (error) return notify(error.message);
 
   currentUser = null;
   currentProfile = null;
-  isAdmin = false;
   currentLiveId = null;
+  isAdmin = false;
 
+  stopCamera();
   updateAuthUI();
   page("feedPage");
 }
 
-supabase.auth.onAuthStateChange(async (event, session) => {
+supabase.auth.onAuthStateChange((event, session) => {
   if (session?.user) {
     currentUser = session.user;
     setTimeout(() => initializeUser(session.user), 0);
@@ -367,9 +378,9 @@ async function loadFeed() {
   const container = $("feed");
   if (!container) return;
 
-  container.innerHTML = "<p>Loading videos...</p>";
+  container.innerHTML = '<div class="empty"><p>Loading videos...</p></div>';
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("videos")
     .select(`
       id,user_id,caption,title,tags,playback_id,created_at,
@@ -377,13 +388,30 @@ async function loadFeed() {
     `)
     .eq("status", "ready")
     .not("playback_id", "is", null)
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending:false })
     .limit(30);
 
+  if (feedMode === "following" && currentUser) {
+    const { data: follows } = await supabase
+      .from("follows")
+      .select("following_id")
+      .eq("follower_id", currentUser.id);
+
+    const ids = (follows || []).map(x => x.following_id);
+
+    if (!ids.length) {
+      container.innerHTML = "<p>Follow creators to see their videos here.</p>";
+      return;
+    }
+
+    query = query.in("user_id", ids);
+  }
+
+  const { data, error } = await query;
+
   if (error) {
-    container.innerHTML =
-      "<p>Could not load videos. Please refresh.</p>";
     console.error(error);
+    container.innerHTML = "<p>Could not load videos. Refresh and try again.</p>";
     return;
   }
 
@@ -395,39 +423,44 @@ async function loadFeed() {
   }
 
   container.innerHTML = currentFeed.map(video => {
-    const playback = encodeURIComponent(video.playback_id);
+    const playback = escapeHTML(video.playback_id);
     const caption = escapeHTML(video.caption || video.title || "");
-    const creator = escapeHTML(
-      video.profiles?.display_name || "VAP Creator"
-    );
+    const creator = escapeHTML(video.profiles?.display_name || "VAP Creator");
+    const id = escapeHTML(video.id);
+    const userId = escapeHTML(video.user_id);
 
     return `
-      <article class="vap-video-card" data-video="${video.id}">
+      <article class="vap-video-card" data-video="${id}">
         <video
           class="vap-video"
-          controls
           playsinline
+          loop
+          muted
+          autoplay
           preload="metadata"
           data-playback="${playback}">
         </video>
+
         <div class="vap-video-info">
-          <strong>${creator}</strong>
+          <strong>@${creator}</strong>
           <p>${caption}</p>
           <div class="vap-video-actions">
-            <button data-like="${video.id}">❤️ Like</button>
-            <button data-comment="${video.id}">💬 Comment</button>
-            <button data-follow="${video.user_id}">＋ Follow</button>
-            <button data-report="${video.id}">⚑ Report</button>
+            <button data-like="${id}">❤️</button>
+            <button data-comment="${id}">💬</button>
+            <button data-follow="${userId}">＋</button>
+            <button data-share="${id}">↗</button>
+            <button data-report="${id}">⚑</button>
           </div>
-          <div id="comments-${video.id}"></div>
         </div>
+
+        <div id="comments-${id}" class="video-comments"></div>
       </article>
     `;
   }).join("");
 
   container.querySelectorAll("video[data-playback]").forEach(video => {
-    const playback = decodeURIComponent(video.dataset.playback);
-    const src = `https://stream.mux.com/${playback}.m3u8`;
+    const playback = video.dataset.playback;
+    const src = `https://stream.mux.com/${encodeURIComponent(playback)}.m3u8`;
 
     if (window.Hls && Hls.isSupported()) {
       const hls = new Hls();
@@ -437,21 +470,63 @@ async function loadFeed() {
       video.src = src;
     }
   });
+
+  setupVideoObserver();
+}
+
+function setupVideoObserver() {
+  const videos = document.querySelectorAll(".vap-video");
+
+  if (!("IntersectionObserver" in window)) return;
+
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      const video = entry.target;
+
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+        videos.forEach(other => {
+          if (other !== video) other.pause();
+        });
+
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }, { threshold:[0.25,0.65,0.9] });
+
+  videos.forEach(video => observer.observe(video));
 }
 
 $("feed")?.addEventListener("click", async e => {
   const like = e.target.closest("[data-like]");
   const comment = e.target.closest("[data-comment]");
   const follow = e.target.closest("[data-follow]");
+  const share = e.target.closest("[data-share]");
   const report = e.target.closest("[data-report]");
 
   if (like) await toggleLike(like.dataset.like);
   if (comment) await addComment(comment.dataset.comment);
   if (follow) await toggleFollow(follow.dataset.follow);
+  if (share) await shareVideo(share.dataset.share);
   if (report) await reportVideo(report.dataset.report);
 });
 
-/* ================= LIKES ================= */
+/* ================= FEED TABS ================= */
+
+document.querySelectorAll("[data-feed]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    feedMode = btn.dataset.feed;
+
+    document.querySelectorAll("[data-feed]").forEach(b => {
+      b.classList.toggle("active", b === btn);
+    });
+
+    loadFeed();
+  });
+});
+
+/* ================= LIKE ================= */
 
 async function toggleLike(videoId) {
   if (!currentUser) return openAuth();
@@ -472,15 +547,10 @@ async function toggleLike(videoId) {
       .eq("id", existing.id);
 
     if (error) notify(error.message);
-    else notify("Like removed.");
-
   } else {
     const { error } = await supabase
       .from("likes")
-      .insert({
-        video_id: videoId,
-        user_id: currentUser.id
-      });
+      .insert({ video_id:videoId, user_id:currentUser.id });
 
     if (error) notify(error.message);
     else notify("❤️ Liked!");
@@ -498,9 +568,9 @@ async function addComment(videoId) {
   const { error } = await supabase
     .from("comments")
     .insert({
-      video_id: videoId,
-      user_id: currentUser.id,
-      content: value.trim()
+      video_id:videoId,
+      user_id:currentUser.id,
+      content:value.trim()
     });
 
   if (error) return notify(error.message);
@@ -517,16 +587,14 @@ async function loadComments(videoId) {
     .from("comments")
     .select("content,created_at,profiles(display_name)")
     .eq("video_id", videoId)
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending:false })
     .limit(20);
 
   if (error) return;
 
   target.innerHTML = (data || []).map(c => `
-    <p>
-      <strong>${escapeHTML(c.profiles?.display_name || "User")}</strong>:
-      ${escapeHTML(c.content)}
-    </p>
+    <p><strong>${escapeHTML(c.profiles?.display_name || "User")}</strong>:
+    ${escapeHTML(c.content)}</p>
   `).join("");
 }
 
@@ -534,9 +602,7 @@ async function loadComments(videoId) {
 
 async function toggleFollow(targetId) {
   if (!currentUser) return openAuth();
-  if (targetId === currentUser.id) {
-    return notify("You cannot follow yourself.");
-  }
+  if (targetId === currentUser.id) return notify("You cannot follow yourself.");
 
   const { data, error: readError } = await supabase
     .from("follows")
@@ -555,13 +621,12 @@ async function toggleFollow(targetId) {
 
     if (error) notify(error.message);
     else notify("Unfollowed.");
-
   } else {
     const { error } = await supabase
       .from("follows")
       .insert({
-        follower_id: currentUser.id,
-        following_id: targetId
+        follower_id:currentUser.id,
+        following_id:targetId
       });
 
     if (error) notify(error.message);
@@ -569,7 +634,26 @@ async function toggleFollow(targetId) {
   }
 }
 
-/* ================= REPORT VIDEO ================= */
+/* ================= SHARE ================= */
+
+async function shareVideo(videoId) {
+  const url = location.href.split("#")[0] + "#video-" + videoId;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title:"VAP Video", url });
+    } catch {}
+  } else {
+    try {
+      await navigator.clipboard.writeText(url);
+      notify("Video link copied.");
+    } catch {
+      prompt("Copy this video link:", url);
+    }
+  }
+}
+
+/* ================= REPORT ================= */
 
 async function reportVideo(videoId) {
   if (!currentUser) return openAuth();
@@ -580,10 +664,10 @@ async function reportVideo(videoId) {
   const { error } = await supabase
     .from("reports")
     .insert({
-      reporter_id: currentUser.id,
-      video_id: videoId,
-      reason: reason.trim(),
-      status: "pending"
+      reporter_id:currentUser.id,
+      video_id:videoId,
+      reason:reason.trim(),
+      status:"pending"
     });
 
   if (error) notify(error.message);
@@ -592,23 +676,27 @@ async function reportVideo(videoId) {
 
 /* ================= SEARCH ================= */
 
+$("searchOpen")?.addEventListener("click", () => page("searchPage"));
+
 $("searchInput")?.addEventListener("input", async e => {
   const q = e.target.value.trim();
+  const box = $("searchResults");
+
+  if (!box) return;
+
   if (q.length < 2) {
-    const box = $("searchResults");
-    if (box) box.innerHTML = "";
+    box.innerHTML = "";
     return;
   }
+
+  const safe = q.replace(/[%_,]/g, " ");
 
   const { data, error } = await supabase
     .from("videos")
     .select("id,caption,title,playback_id")
     .eq("status", "ready")
-    .or(`caption.ilike.%${q}%,title.ilike.%${q}%`)
+    .or(`caption.ilike.%${safe}%,title.ilike.%${safe}%`)
     .limit(20);
-
-  const box = $("searchResults");
-  if (!box) return;
 
   if (error) {
     box.textContent = "Search failed.";
@@ -618,12 +706,19 @@ $("searchInput")?.addEventListener("input", async e => {
   box.innerHTML = (data || []).map(v => `
     <div class="search-result">
       <strong>${escapeHTML(v.title || v.caption || "Video")}</strong>
-      <button data-open-video="${v.id}">View</button>
+      <button data-search-video="${escapeHTML(v.id)}">View</button>
     </div>
-  `).join("");
+  `).join("") || "<p>No results found.</p>";
 });
 
-/* ================= VIDEO UPLOAD ================= */
+$("searchResults")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-search-video]");
+  if (!btn) return;
+
+  page("feedPage");
+});
+
+/* ================= UPLOAD ================= */
 
 $("videoFile")?.addEventListener("change", e => {
   const file = e.target.files?.[0];
@@ -637,12 +732,11 @@ async function uploadVideo() {
 
   const file = $("videoFile")?.files?.[0];
   const caption = $("videoTitle")?.value.trim() || "";
-  const tags = $("videoTags")?.value.trim() || "";
 
   if (!file) return status("uploadStatus", "Choose a video first.", true);
 
   if (!file.type.startsWith("video/")) {
-    return status("uploadStatus", "Please choose a video file.", true);
+    return status("uploadStatus", "Choose a video file.", true);
   }
 
   if (file.size > 500 * 1024 * 1024) {
@@ -653,16 +747,15 @@ async function uploadVideo() {
 
   try {
     const token = await getToken();
+    if (!token) throw new Error("Please login again.");
 
     const response = await fetch(MUX_UPLOAD_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        Authorization:"Bearer " + token
       },
-      body: JSON.stringify({
-        caption: caption || file.name
-      })
+      body:JSON.stringify({ caption:caption || file.name })
     });
 
     const result = await response.json();
@@ -674,22 +767,19 @@ async function uploadVideo() {
     status("uploadStatus", "Uploading video...");
 
     const uploadResponse = await fetch(result.uploadUrl, {
-      method: "PUT",
-      body: file
+      method:"PUT",
+      body:file
     });
 
     if (!uploadResponse.ok) {
-      throw new Error("Mux video upload failed.");
+      throw new Error("Mux upload failed.");
     }
 
-    status(
-      "uploadStatus",
-      "Upload complete! Video is processing. It will appear when ready."
-    );
+    status("uploadStatus", "Upload complete! Processing video...");
 
-    if ($("videoFile")) $("videoFile").value = "";
-    if ($("videoTitle")) $("videoTitle").value = "";
-    if ($("videoTags")) $("videoTags").value = "";
+    $("videoFile").value = "";
+    $("videoTitle").value = "";
+    $("videoTags").value = "";
     text("fileName", "");
 
   } catch (err) {
@@ -710,7 +800,7 @@ async function loadProfile() {
     return;
   }
 
-  const { data: profile } = await supabase
+  const { data:profile } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", currentUser.id)
@@ -718,20 +808,20 @@ async function loadProfile() {
 
   currentProfile = profile || currentProfile;
 
-  const { count: videoCount } = await supabase
+  const { count:videoCount } = await supabase
     .from("videos")
-    .select("*", { count: "exact", head: true })
+    .select("*", { count:"exact", head:true })
     .eq("user_id", currentUser.id);
 
-  const { count: followerCount } = await supabase
+  const { count:followerCount } = await supabase
     .from("follows")
-    .select("*", { count: "exact", head: true })
+    .select("*", { count:"exact", head:true })
     .eq("following_id", currentUser.id);
 
   box.innerHTML = `
     <div class="vap-profile">
-      <h2>${escapeHTML(profile?.display_name || "VAP User")}</h2>
-      <p>${escapeHTML(profile?.bio || "")}</p>
+      <h2>${escapeHTML(currentProfile?.display_name || "VAP User")}</h2>
+      <p>${escapeHTML(currentProfile?.bio || "")}</p>
       <p>Videos: ${videoCount || 0}</p>
       <p>Followers: ${followerCount || 0}</p>
       <p>${escapeHTML(currentUser.email)}</p>
@@ -743,16 +833,13 @@ async function loadProfile() {
   `;
 
   $("logoutBtn")?.addEventListener("click", signOut);
-
   $("editProfileBtn")?.addEventListener("click", editProfile);
 }
 
 async function editProfile() {
-  const name = prompt(
-    "Display name:",
-    currentProfile?.display_name || ""
-  );
+  if (!currentUser) return;
 
+  const name = prompt("Display name:", currentProfile?.display_name || "");
   if (name === null) return;
 
   const bio = prompt("Bio:", currentProfile?.bio || "");
@@ -761,8 +848,8 @@ async function editProfile() {
   const { error } = await supabase
     .from("profiles")
     .update({
-      display_name: name.trim(),
-      bio: bio.trim()
+      display_name:name.trim(),
+      bio:bio.trim()
     })
     .eq("id", currentUser.id);
 
@@ -774,16 +861,12 @@ async function editProfile() {
 
 /* ================= WALLET ================= */
 
-const COIN_PACKAGES = [
-  { id: "coins_50", price: 50, coins: 500 },
-  { id: "coins_100", price: 100, coins: 1100 },
-  { id: "coins_250", price: 250, coins: 3000 },
-  { id: "coins_500", price: 500, coins: 6500 },
-  { id: "coins_1000", price: 1000, coins: 14000 }
-];
-
 async function loadWallet() {
-  if (!currentUser) return;
+  if (!currentUser) {
+    text("walletCoins", "0");
+    text("walletDiamonds", "0");
+    return;
+  }
 
   const { data, error } = await supabase
     .from("wallets")
@@ -793,8 +876,8 @@ async function loadWallet() {
 
   if (error) console.error("Wallet:", error);
 
-  text("walletCoins", (data?.coins || 0).toLocaleString());
-  text("walletDiamonds", (data?.diamonds || 0).toLocaleString());
+  text("walletCoins", Number(data?.coins || 0).toLocaleString());
+  text("walletDiamonds", Number(data?.diamonds || 0).toLocaleString());
 
   renderPackages();
   await loadPaymentHistory();
@@ -811,21 +894,6 @@ function renderPackages() {
       <span>${p.price} ETB</span>
     </button>
   `).join("");
-
-  box.querySelectorAll("[data-package]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      selectedPackage = btn.dataset.package;
-
-      document.querySelectorAll(".coin-package").forEach(b => {
-        b.classList.toggle(
-          "selected",
-          b.dataset.package === selectedPackage
-        );
-      });
-
-      text("selectedPackage", selectedPackage);
-    });
-  });
 }
 
 $("coinPackages")?.addEventListener("click", e => {
@@ -833,7 +901,14 @@ $("coinPackages")?.addEventListener("click", e => {
   if (!btn) return;
 
   selectedPackage = btn.dataset.package;
+
+  document.querySelectorAll(".coin-package").forEach(b => {
+    b.classList.toggle("selected", b.dataset.package === selectedPackage);
+  });
+
   text("selectedPackage", selectedPackage);
+
+  createCoinPayment();
 });
 
 async function createCoinPayment() {
@@ -844,11 +919,13 @@ async function createCoinPayment() {
   }
 
   try {
+    status("paymentStatus", "Creating payment order...");
+
     const result = await api("/api/payment/create", {
-      method: "POST",
-      body: JSON.stringify({
-        packageId: selectedPackage,
-        paymentMethod: "telebirr"
+      method:"POST",
+      body:JSON.stringify({
+        packageId:selectedPackage,
+        paymentMethod:"telebirr"
       })
     });
 
@@ -856,18 +933,17 @@ async function createCoinPayment() {
 
     status(
       "paymentStatus",
-      `Send ${result.amountETB} ETB to Telebirr ${result.paymentNumber}. Then enter your transaction ID below.`
+      `Send ${result.amountETB} ETB to Telebirr ${result.paymentNumber}. Then enter your transaction ID.`
     );
 
     text("selectedPackage", result.coins + " coins");
+
+    page("walletPage");
 
   } catch (err) {
     status("paymentStatus", err.message, true);
   }
 }
-
-const paymentCreateButton = $("buyCoinsBtn");
-paymentCreateButton?.addEventListener("click", createCoinPayment);
 
 $("submitPaymentReference")?.addEventListener("click", async () => {
   if (!currentUser) return openAuth();
@@ -876,34 +952,23 @@ $("submitPaymentReference")?.addEventListener("click", async () => {
   const transactionId = $("paymentReference")?.value.trim();
 
   if (!orderId) {
-    return status(
-      "paymentStatus",
-      "Create a payment order first.",
-      true
-    );
+    return status("paymentStatus", "Select a package first.", true);
   }
 
   if (!transactionId) {
-    return status(
-      "paymentStatus",
-      "Enter your Telebirr transaction ID.",
-      true
-    );
+    return status("paymentStatus", "Enter Telebirr transaction ID.", true);
   }
 
   setBusy("submitPaymentReference", true, "Submitting...");
 
   try {
     const result = await api("/api/payment/reference", {
-      method: "POST",
-      body: JSON.stringify({
-        orderId,
-        transactionId
-      })
+      method:"POST",
+      body:JSON.stringify({ orderId, transactionId })
     });
 
-    status("paymentStatus", result.message);
-    if ($("paymentReference")) $("paymentReference").value = "";
+    status("paymentStatus", result.message || "Reference submitted.");
+    $("paymentReference").value = "";
 
     await loadPaymentHistory();
 
@@ -922,7 +987,7 @@ async function loadPaymentHistory() {
     .from("payment_orders")
     .select("id,amount_etb,coins,status,payment_reference,created_at")
     .eq("user_id", currentUser.id)
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending:false })
     .limit(20);
 
   if (error) {
@@ -937,15 +1002,12 @@ async function loadPaymentHistory() {
       <span>${escapeHTML(p.status)}</span>
       <small>${escapeHTML(dateText(p.created_at))}</small>
     </div>
-  `).join("") || "<p>No payments yet.</p>";
+  `).join("") || "<p>No payment history yet.</p>";
 }
 
 /* ================= ADMIN PAYMENTS ================= */
 
-$("refreshPaymentsBtn")?.addEventListener(
-  "click",
-  loadAdminPayments
-);
+$("refreshPaymentsBtn")?.addEventListener("click", loadAdminPayments);
 
 async function loadAdminPayments() {
   const box = $("adminPayments");
@@ -956,13 +1018,10 @@ async function loadAdminPayments() {
     return;
   }
 
-  box.innerHTML = "<p>Loading pending payments...</p>";
+  box.innerHTML = "<p>Loading payments...</p>";
 
   try {
-    const result = await api("/api/admin/payments", {
-      method: "GET"
-    });
-
+    const result = await api("/api/admin/payments", { method:"GET" });
     const payments = result.payments || [];
 
     if (!payments.length) {
@@ -980,15 +1039,13 @@ async function loadAdminPayments() {
         <p><strong>Transaction ID:</strong>
           ${escapeHTML(p.payment_reference || "Not submitted")}
         </p>
-        <p><strong>Date:</strong> ${escapeHTML(dateText(p.created_at))}</p>
-        <button data-approve="${p.id}">Approve</button>
-        <button data-reject="${p.id}">Reject</button>
+        <button data-approve="${escapeHTML(p.id)}">Approve</button>
+        <button data-reject="${escapeHTML(p.id)}">Reject</button>
       </div>
     `).join("");
 
   } catch (err) {
-    box.innerHTML =
-      `<p>${escapeHTML(err.message)}</p>`;
+    box.innerHTML = `<p>${escapeHTML(err.message)}</p>`;
   }
 }
 
@@ -997,37 +1054,22 @@ $("adminPayments")?.addEventListener("click", async e => {
   const reject = e.target.closest("[data-reject]");
 
   if (approve) {
-    const confirmed = confirm(
-      "Have you verified this payment in Telebirr?"
-    );
-
-    if (!confirmed) return;
-
-    await adminPaymentAction(
-      "approve",
-      approve.dataset.approve
-    );
+    if (!confirm("Have you verified this payment in Telebirr?")) return;
+    await adminPaymentAction("approve", approve.dataset.approve);
   }
 
   if (reject) {
     if (!confirm("Reject this payment?")) return;
-
-    await adminPaymentAction(
-      "reject",
-      reject.dataset.reject
-    );
+    await adminPaymentAction("reject", reject.dataset.reject);
   }
 });
 
 async function adminPaymentAction(action, orderId) {
   try {
-    const result = await api(
-      `/api/admin/payment/${action}`,
-      {
-        method: "POST",
-        body: JSON.stringify({ orderId })
-      }
-    );
+    const result = await api(`/api/admin/payment/${action}`, {
+      method:"POST",
+      body:JSON.stringify({ orderId })
+    });
 
     notify(result.message || "Payment updated.");
     await loadAdminPayments();
@@ -1042,13 +1084,13 @@ async function adminPaymentAction(action, orderId) {
 
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
-    return status("liveStatus", "Camera is not supported.", true);
+    return status("liveStatus", "Camera not supported.", true);
   }
 
   try {
     cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user" },
-      audio: true
+      video:{ facingMode:"user" },
+      audio:true
     });
 
     const video = $("cameraPreview");
@@ -1062,7 +1104,8 @@ async function startCamera() {
     status("liveStatus", "Camera preview ready.");
 
   } catch (err) {
-    status("liveStatus", "Camera permission denied: " + err.message, true);
+    status("liveStatus", "Camera permission error: " + err.message, true);
+    throw err;
   }
 }
 
@@ -1090,41 +1133,30 @@ async function createLive() {
     status("liveStatus", "Creating LIVE session...");
 
     const result = await api("/api/live/create", {
-      method: "POST",
-      body: JSON.stringify({ title })
+      method:"POST",
+      body:JSON.stringify({ title })
     });
 
     currentLiveId = result.liveId;
 
     status(
       "liveStatus",
-      "LIVE session created. Connect an RTMP encoder to broadcast."
+      "LIVE session created. RTMP encoder required for actual broadcasting."
     );
 
     text("liveState", result.status || "scheduled");
     text("liveViewerCount", "0");
 
-    const go = $("goLiveBtn");
-    const end = $("endLiveBtn");
+    if ($("goLiveBtn")) $("goLiveBtn").disabled = true;
+    if ($("endLiveBtn")) $("endLiveBtn").disabled = false;
 
-    if (go) go.disabled = true;
-    if (end) end.disabled = false;
-
-    // Private stream key is shown only to the signed-in host.
-    // Never share it publicly.
-    const details = [
-      "LIVE session created.",
-      "",
-      "RTMPS Server:",
-      result.ingestUrl,
-      "",
-      "Stream Key:",
-      result.streamKey,
-      "",
-      "Keep your stream key private."
-    ].join("\n");
-
-    alert(details);
+    alert(
+      "LIVE session created.\n\nRTMPS Server:\n" +
+      result.ingestUrl +
+      "\n\nStream Key:\n" +
+      result.streamKey +
+      "\n\nKeep this key private."
+    );
 
   } catch (err) {
     status("liveStatus", err.message, true);
@@ -1133,21 +1165,19 @@ async function createLive() {
 
 async function endLive() {
   if (!currentLiveId) {
-    return status("liveStatus", "No active LIVE session.", true);
+    return status("liveStatus", "No LIVE session.", true);
   }
 
   try {
     const result = await api("/api/live/end", {
-      method: "POST",
-      body: JSON.stringify({
-        liveId: currentLiveId
-      })
+      method:"POST",
+      body:JSON.stringify({ liveId:currentLiveId })
     });
+
+    currentLiveId = null;
 
     text("liveState", result.status || "ended");
     status("liveStatus", "LIVE session ended.");
-
-    currentLiveId = null;
 
     if ($("goLiveBtn")) $("goLiveBtn").disabled = false;
     if ($("endLiveBtn")) $("endLiveBtn").disabled = true;
@@ -1160,20 +1190,24 @@ async function endLive() {
 }
 
 $("goLiveBtn")?.addEventListener("click", async () => {
-  await startCamera();
-  await createLive();
+  if (!currentUser) return openAuth();
+
+  try {
+    await startCamera();
+    await createLive();
+  } catch {}
 });
 
 $("endLiveBtn")?.addEventListener("click", endLive);
 
-/* ================= LIVE PLAYBACK ================= */
+/* ================= LIVE FEED ================= */
 
 async function loadLiveSessions() {
   const { data, error } = await supabase
     .from("live_sessions_public")
     .select("id,host_id,title,playback_id,status,viewer_count,started_at")
     .eq("status", "active")
-    .order("started_at", { ascending: false })
+    .order("started_at", { ascending:false })
     .limit(20);
 
   if (error) {
@@ -1184,7 +1218,33 @@ async function loadLiveSessions() {
   return data || [];
 }
 
-/* ================= GIFT CATALOG ================= */
+async function loadLiveFeed() {
+  const sessions = await loadLiveSessions();
+  const box = $("livePlaybackVideo");
+
+  if (!sessions.length) {
+    status("liveStatus", "No active LIVE streams right now.");
+    return;
+  }
+
+  const session = sessions[0];
+
+  text("liveViewerCount", session.viewer_count || 0);
+
+  if (session.playback_id && box) {
+    const src = `https://stream.mux.com/${encodeURIComponent(session.playback_id)}.m3u8`;
+
+    if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(src);
+      hls.attachMedia(box);
+    } else {
+      box.src = src;
+    }
+  }
+}
+
+/* ================= GIFTS ================= */
 
 async function loadGiftCatalog() {
   const box = $("giftsGrid");
@@ -1215,26 +1275,14 @@ async function loadGiftCatalog() {
 /* ================= LIVE CHAT NOTICE ================= */
 
 $("sendLiveChatBtn")?.addEventListener("click", () => {
-  notify(
-    "LIVE chat sending is not enabled yet. A secure chat backend is required."
-  );
+  notify("LIVE chat backend is not enabled yet.");
 });
-
-/* ================= SERVICE WORKER ================= */
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js")
-      .catch(err => console.warn("Service worker:", err));
-  });
-}
 
 /* ================= INITIALIZE ================= */
 
 async function initialize() {
   try {
     const { data, error } = await supabase.auth.getSession();
-
     if (error) throw error;
 
     if (data.session?.user) {
@@ -1244,12 +1292,19 @@ async function initialize() {
       await loadFeed();
     }
 
+    page("feedPage");
+
   } catch (err) {
     console.error("VAP initialization:", err);
   }
 }
 
-initialize();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(err => console.warn("Service worker:", err));
+  });
+}
 
 window.VAP = {
   supabase,
@@ -1262,7 +1317,10 @@ window.VAP = {
   stopCamera,
   createLive,
   endLive,
-  signOut
+  signOut,
+  page
 };
+
+initialize();
 
 })();
